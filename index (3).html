@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ibada za Maswali na Majibu</title>
+
+  <!-- JaaS / Jitsi API: imehifadhiwa kutoka kwenye code yako ya awali -->
+  <script
+    src="https://8x8.vc/vpaas-magic-cookie-5eb3c16d27344058bcec7a48a1f4f7c6/external_api.js"
+    async
+    onload="startMeeting()">
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+      background: #101010;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      background: #102f25;
+      color: #fff;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    .live {
+      background: #e53935;
+      color: white;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .ticker {
+      background: #173d31;
+      color: white;
+      padding: 10px 0;
+      overflow: hidden;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .ticker span {
+      display: inline-block;
+      padding-left: 100%;
+      animation: move 17s linear infinite;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    @keyframes move {
+      from { transform: translateX(0); }
+      to { transform: translateX(-100%); }
+    }
+
+    .meeting {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #000;
+      position: relative;
+    }
+
+    #jaas-container {
+      height: 100%;
+      width: 100%;
+    }
+
+    .status {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      z-index: 2;
+      color: #fff;
+      background: rgba(0, 0, 0, .58);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11px;
+      pointer-events: none;
+    }
+
+    .controls {
+      background: #fff;
+      padding: 12px;
+      flex-shrink: 0;
+      color: #173d31;
+    }
+
+    .controls h3 {
+      margin: 0 0 10px;
+      font-size: 16px;
+    }
+
+    #questionText {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ccc;
+      border-radius: 9px;
+      margin-bottom: 9px;
+      font-size: 14px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 13px 8px;
+      font-size: 13px;
+      font-weight: bold;
+      color: white;
+      flex: 1;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .hand {
+      background: #173d31;
+    }
+
+    .question {
+      background: #2463a5;
+    }
+
+    .note {
+      font-size: 11px;
+      color: #777;
+      text-align: center;
+      margin-top: 9px;
+    }
+
+    @media (max-height: 600px) {
+      .controls { padding: 6px; }
+      .ticker { padding: 6px 0; }
+      .header { padding: 7px; }
+      button { padding: 9px 6px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="header">
+    <div class="brand">🌿 IBADA ZA MASWALI NA MAJIBU</div>
+    <div class="live">● LIVE</div>
+  </header>
+
+  <div class="ticker">
+    <span>KARIBU SANA! ULIZA SWALI LAKO HAPA KUHUSU MAANDIKO.</span>
+  </div>
+
+  <!-- Eneo la mkutano wa JaaS -->
+  <main class="meeting">
+    <div id="jaas-container"></div>
+    <div class="status" id="meetingStatus">Inaandaa kuunganisha mkutano...</div>
+  </main>
+
+  <!-- Sehemu ya maswali na kushiriki -->
+  <section class="controls">
+    <h3>Shiriki katika ibada</h3>
+
+    <input
+      id="questionText"
+      type="text"
+      placeholder="Andika swali lako hapa..."
+      autocomplete="off"
+    >
+
+    <div class="actions">
+      <button class="hand" id="handButton" type="button" onclick="raiseHand()">
+        ✋ INUA MKONO
+      </button>
+
+      <button class="question" id="questionButton" type="button" onclick="sendQuestion()">
+        ✉ TUMA SWALI
+      </button>
+    </div>
+
+    <div class="note">
+      Tafadhali heshimu utaratibu wa ibada.
+    </div>
+  </section>
+
+  <script>
+    let meetingAPI = null;
+    let meetingStarted = false;
+
+    function setStatus(message) {
+      const status = document.getElementById("meetingStatus");
+      if (status) status.textContent = message;
+    }
+
+    // Inaitwa baada ya external_api.js kupakiwa kikamilifu.
+    function startMeeting() {
+      if (meetingStarted) return;
+      meetingStarted = true;
+
+      if (typeof JitsiMeetExternalAPI === "undefined") {
+        setStatus("Imeshindikana kupakia JaaS API. Tafadhali refresh ukurasa.");
+        return;
+      }
+
+      try {
+        meetingAPI = new JitsiMeetExternalAPI("8x8.vc", {
+          roomName: "vpaas-magic-cookie-5eb3c16d27344058bcec7a48a1f4f7c6/SampleAppGlobalBowlsSlashHastily",
+          parentNode: document.querySelector("#jaas-container"),
+
+          // Make sure to include a JWT if you intend to record,
+          // make outbound calls or use any other premium features!
+          // JWT ya zamani uliyoleta imehifadhiwa hapa kama maoni tu.
+          // Usiiweke hadharani ikiwa bado ni token halali.
+          // jwt: "eyJraWQiOiJ2cGFhcy1tYWdpYy1jb29raWUtNWViM2MxNmQyNzM0NDA1OGJjZWM3YTQ4YTFmNGY3YzYvM2FlYTJiLVNBTVBMRV9BUFAiLCJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJqaXRzaSIsImlzcyI6ImNoYXQiLCJpYXQiOjE3OTU4ODcwMDgsImV4cCI6MTc5NTg5NDIwOCwibmJmIjoxNzk1ODg3MDAzLCJzdWIiOiJ2cGFhcy1tYWdpYy1jb29raWUtNWViM2MxNmQyNzM0NDA1OGJjZWM3YTQ4YTFmNGY3YzYiLCJjb250ZXh0Ijp7ImZlYXR1cmVzIjp7ImxpdmVzdHJlYW1pbmciOmZhbHNlLCJmaWxlLXVwbG9hZCI6ZmFsc2UsIm91dGJvdW5kLWNhbGwiOmZhbHNlLCJzaXAtb3V0Ym91bmQtY2FsbCI6ZmFsc2UsInRyYW5zY3JpcHRpb24iOmZhbHNlLCJsaXN0LXZpc2l0b3JzIjpmYWxzZSwicmVjb3JkaW5nIjpmYWxzZSwiZmxpcCI6ZmFsc2V9LCJ1c2VyIjp7ImhpZGRlbi1mcm9tLXJlY29yZGVyIjpmYWxzZSwibW9kZXJhdG9yIjp0cnVlLCJuYW1lIjoiVGVzdCBVc2VyIiwiaWQiOiJnb29nbGUtb2F1dGgyfDEwNDM0MTgxMjc5MzQyMDMxNTc0NCIsImF2YXRhciI6IiIsImVtYWlsIjoidGVzdC51c2VyQGNvbXBhbnkuY29tIn19LCJyb29tIjoiKiJ9.Ovi7hh325uM6A9UAkE5Gs3lP1G6VdHMbjO9J0pIJuEwLiRqgflCAajb5NAOOZGE1vRaZPv2LxNKOrRMCP8W6X_ga9sWA4snFrEUTAEpSp-Apw-N1rVp3cxJEbsRW8xGxoLFDvpJQftq1mkkt7F18oDxe32VnF49gxyVVHBb7xtcBqHNZ2TtzuLZjCiVe4U2SmA6jYl4YwmFpkvyg3Nafopq566RYQbrtYYTSnXpdZ2p370fvsizoAhNLBvq1LCjdX7ipiq5yQPuX7RJMgqo9KXr30VUJ5yGMtJpTzOsBOaos_TO9PpZInSuGfD3s4X7KSGHboR0r70JgoVy2Hi4ZJg",
+
+          configOverwrite: {
+            prejoinPageEnabled: false,
+            startWithAudioMuted: true,
+            startWithVideoMuted: true,
+            disableDeepLinking: true,
+            defaultLanguage: "sw"
+          },
+
+          interfaceConfigOverwrite: {
+            SHOW_JITSI_WATERMARK: false,
+            SHOW_BRAND_WATERMARK: false,
+            MOBILE_APP_PROMO: false,
+            DEFAULT_BACKGROUND: "#101010"
+          }
+        });
+
+        meetingAPI.addEventListener("videoConferenceJoined", function() {
+          setStatus("Umeunganishwa kwenye ibada.");
+
+          // Jaribu kuonyesha video kuu badala ya tile view.
+          meetingAPI.executeCommand("setTileView", false);
+        });
+
+        meetingAPI.addEventListener("dominantSpeakerChanged", function(event) {
+          if (event && event.id) {
+            // Mshiriki anayegunduliwa kuwa dominant speaker apewe large video.
+            meetingAPI.executeCommand("setLargeVideoParticipant", event.id);
+            setStatus("Mzungumzaji mkuu amebadilika.");
+          }
+        });
+
+        meetingAPI.addEventListener("videoConferenceLeft", function() {
+          setStatus("Umetoka kwenye mkutano.");
+        });
+
+        meetingAPI.addEventListener("readyToClose", function() {
+          setStatus("Mkutano umefungwa.");
+        });
+
+      } catch (error) {
+        console.error("JaaS initialization error:", error);
+        setStatus("Hitilafu wakati wa kuanzisha mkutano. Tafadhali jaribu tena.");
+      }
+    }
+
+    function raiseHand() {
+      if (!meetingAPI) {
+        alert("Mkutano bado unaunganishwa. Subiri kidogo.");
+        return;
+      }
+
+      meetingAPI.executeCommand("toggleRaiseHand");
+    }
+
+    function sendQuestion() {
+      if (!meetingAPI) {
+        alert("Mkutano bado unaunganishwa. Subiri kidogo.");
+        return;
+      }
+
+      const field = document.getElementById("questionText");
+      const question = field.value.trim();
+
+      if (!question) {
+        alert("Tafadhali andika swali lako kwanza.");
+        return;
+      }
+
+      meetingAPI.executeCommand(
+        "sendChatMessage",
+        "SWALI LA MSHIRIKI: " + question
+      );
+
+      field.value = "";
+    }
+
+    // Kama script ya JaaS imechelewa au onload haijaitwa,
+    // jaribu kuanzisha mara tu ukurasa unapokuwa tayari.
+    window.addEventListener("load", function() {
+      if (typeof JitsiMeetExternalAPI !== "undefined") {
+        startMeeting();
+      }
+    });
+  </script>
+</body>
+</html>
